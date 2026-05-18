@@ -1,0 +1,30 @@
+from __future__ import annotations
+
+import unittest
+
+from simplezero.ui.dashboard import dashboard_html
+
+
+class WebConsoleTest(unittest.TestCase):
+    def test_dashboard_exposes_localized_cli_workflows(self) -> None:
+        html = dashboard_html()
+
+        self.assertIn("localeSelect", html)
+        self.assertIn("/api/training/run", html)
+        self.assertIn("/api/demo/run", html)
+        self.assertIn("/api/reports/generate", html)
+        self.assertIn("/api/inference/move", html)
+        self.assertIn("/api/arena/match", html)
+        self.assertIn("zh-CN", html)
+        self.assertIn("en-US", html)
+
+    def test_dashboard_contains_real_chinese_localization(self) -> None:
+        html = dashboard_html()
+
+        self.assertIn("刷新", html)
+        self.assertIn("训练", html)
+        self.assertIn("推理", html)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,30 @@
+[project]
+name = "simplezero"
+version = "0.1.0"
+description = "A small, extensible AlphaZero-style training playground starting with Gomoku."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "torch==2.5.1",
+    "torchaudio==2.5.1",
+    "torchvision==0.20.1",
+    "uvicorn>=0.30.0",
+]
+
+[project.optional-dependencies]
+train = [
+    
+]
+api = [
+    "fastapi>=0.115.0",
+    "httpx>=0.27.0",
+    "uvicorn>=0.30.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,20 @@
+run:
+  name: gomoku_15x15_resnet
+  seed: 20260518
+
+game:
+  type: gomoku
+  board_size: 15
+  win_length: 5
+  allow_overline: true
+
+mcts:
+  simulations: 128
+  c_puct: 1.5
+  dirichlet_alpha: 0.3
+  exploration_fraction: 0.25
+  temperature_moves: 20
+
+self_play:
+  games: 4
+  max_moves: 225
