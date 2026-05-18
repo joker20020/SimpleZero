@@ -71,6 +71,7 @@ class EvaluatorOrchestratorTest(unittest.TestCase):
 
             self.assertEqual(summary["checkpoint"]["iteration"], 2)
             self.assertEqual(summary["checkpoint"]["checkpoint_id"], "ckpt_000002_candidate")
+            self.assertEqual(summary["metrics"]["samples_trained"], summary["metrics"]["samples_raw_trained"] * 8)
 
     def test_orchestrator_fresh_restarts_iteration_number(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -99,6 +100,26 @@ class EvaluatorOrchestratorTest(unittest.TestCase):
             )
 
             self.assertEqual(summary["checkpoint"]["iteration"], 1)
+
+    def test_orchestrator_can_disable_symmetry_augmentation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            summary = run_training(
+                run_dir=directory,
+                iterations=1,
+                games_per_iteration=1,
+                game_name="tictactoe",
+                simulations=2,
+                batch_size=8,
+                evaluation_games=1,
+                seed=11,
+                verbose=False,
+                augment_symmetries=False,
+            )
+
+            self.assertEqual(
+                summary["metrics"]["samples_trained"],
+                summary["metrics"]["samples_raw_trained"],
+            )
 
 
 if __name__ == "__main__":

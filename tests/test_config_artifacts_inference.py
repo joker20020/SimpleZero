@@ -97,6 +97,7 @@ self_play:
 training:
   iterations: 1
   batch_size: 8
+  augment_symmetries: false
 evaluation:
   games: 1
   promotion_score_rate: 0.55

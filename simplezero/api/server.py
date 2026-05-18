@@ -55,6 +55,10 @@ class TrainingRunRequest(BaseModel):
     game_name: str = "tictactoe"
     board_size: int = 3
     simulations: int = 2
+    c_puct: float = 1.5
+    dirichlet_alpha: float = 0.3
+    exploration_fraction: float = 0.25
+    temperature_moves: int = 20
     batch_size: int = 8
     evaluation_games: int = 1
     promotion_score_rate: float = 0.55
@@ -62,8 +66,11 @@ class TrainingRunRequest(BaseModel):
     device: str = "cpu"
     channels: int = 16
     residual_blocks: int = 1
+    value_hidden: int = 64
     train_epochs: int = 1
     learning_rate: float = 1e-3
+    weight_decay: float = 1e-4
+    augment_symmetries: bool = True
     record_search: bool = True
     search_snapshot_limit: int = 8
     seed: int = 20260518

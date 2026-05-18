@@ -19,6 +19,7 @@ from simplezero.storage.experiment import write_experiment_snapshot
 from simplezero.storage.games import GamesWriter
 from simplezero.storage.metrics import MetricsWriter
 from simplezero.storage.samples import SamplesWriter, read_replay_samples
+from simplezero.training.augmentation import augment_samples
 from simplezero.training.evaluator import evaluate_models
 from simplezero.training.replay_buffer import ReplayBuffer
 from simplezero.training.self_play import play_game
@@ -45,8 +46,11 @@ def run_training(
     device: str = "cpu",
     channels: int = 64,
     residual_blocks: int = 4,
+    value_hidden: int = 128,
     train_epochs: int = 1,
     learning_rate: float = 1e-3,
+    weight_decay: float = 1e-4,
+    augment_symmetries: bool = True,
     config_snapshot: dict | None = None,
     record_search: bool = False,
     search_snapshot_limit: int = 8,
@@ -65,6 +69,7 @@ def run_training(
                 "backend": backend,
                 "channels": channels,
                 "residual_blocks": residual_blocks,
+                "value_hidden": value_hidden,
                 "device": device,
             },
             "mcts": {
@@ -85,6 +90,8 @@ def run_training(
                 "batch_size": batch_size,
                 "epochs": train_epochs,
                 "learning_rate": learning_rate,
+                "weight_decay": weight_decay,
+                "augment_symmetries": augment_symmetries,
                 "replay_capacity": replay_capacity,
             },
             "evaluation": {
@@ -164,6 +171,7 @@ def run_training(
             config=TorchModelConfig(
                 channels=channels,
                 residual_blocks=residual_blocks,
+                value_hidden=value_hidden,
                 device=device,
             ),
         )
@@ -175,6 +183,7 @@ def run_training(
                 batch_size=batch_size,
                 epochs=train_epochs,
                 learning_rate=learning_rate,
+                weight_decay=weight_decay,
             ),
         )
         save_model = checkpoint_store.save_torch
@@ -263,7 +272,15 @@ def run_training(
 
         train_started = time.perf_counter()
         _log(verbose, f"[simplezero] iteration {iteration}: training starting samples={len(replay)}")
-        train_result = trainer.train(replay.sample(batch_size))
+        training_batch = replay.sample(batch_size)
+        augmented_batch = augment_samples(game, training_batch, enabled=augment_symmetries)
+        if augment_symmetries:
+            _log(
+                verbose,
+                f"[simplezero] iteration {iteration}: augmentation expanded "
+                f"{len(training_batch)} -> {len(augmented_batch)} samples",
+            )
+        train_result = trainer.train(augmented_batch)
         train_seconds = max(time.perf_counter() - train_started, 1e-9)
         _log(
             verbose,
@@ -279,6 +296,8 @@ def run_training(
             "games": len(records),
             "samples_total": len(replay),
             "samples_trained": train_result.samples,
+            "samples_raw_trained": len(training_batch),
+            "augment_symmetries": 1.0 if augment_symmetries else 0.0,
             "avg_game_length": sum(game_lengths) / len(game_lengths),
             "draw_rate": sum(1 for outcome in outcomes if outcome == 0.0) / len(outcomes),
             "self_play_seconds": self_play_seconds,
@@ -423,8 +442,11 @@ def run_training_from_config(
         device=config.model.device,
         channels=config.model.channels,
         residual_blocks=config.model.residual_blocks,
+        value_hidden=config.model.value_hidden,
         train_epochs=config.training.epochs,
         learning_rate=config.training.learning_rate,
+        weight_decay=config.training.weight_decay,
+        augment_symmetries=config.training.augment_symmetries,
         config_snapshot=config.to_dict(),
         record_search=config.self_play.record_search,
         search_snapshot_limit=config.self_play.search_snapshot_limit,
@@ -455,8 +477,11 @@ def main() -> None:
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--channels", type=int, default=64)
     parser.add_argument("--residual-blocks", type=int, default=4)
+    parser.add_argument("--value-hidden", type=int, default=128)
     parser.add_argument("--train-epochs", type=int, default=1)
     parser.add_argument("--learning-rate", type=float, default=1e-3)
+    parser.add_argument("--weight-decay", type=float, default=1e-4)
+    parser.add_argument("--no-augment-symmetries", action="store_true")
     parser.add_argument("--record-search", action="store_true")
     parser.add_argument("--search-snapshot-limit", type=int, default=8)
     parser.add_argument("--seed", type=int, default=20260518)
@@ -485,8 +510,11 @@ def main() -> None:
             device=args.device,
             channels=args.channels,
             residual_blocks=args.residual_blocks,
+            value_hidden=args.value_hidden,
             train_epochs=args.train_epochs,
             learning_rate=args.learning_rate,
+            weight_decay=args.weight_decay,
+            augment_symmetries=not args.no_augment_symmetries,
             record_search=args.record_search,
             search_snapshot_limit=args.search_snapshot_limit,
             seed=args.seed,

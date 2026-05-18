@@ -21,7 +21,10 @@ uv run python main.py serve --host 127.0.0.1 --port 8000 --runs-root runs
 Open the console at `http://127.0.0.1:8000/`.
 
 The web console provides localized Chinese/English controls for every main CLI
-workflow: train, demo, report generation, inference, and arena matches.
+workflow: train, demo, report generation, inference, and arena matches. The
+training page exposes search, optimizer, and neural network parameters such as
+channels, residual blocks, value hidden size, learning rate, weight decay, and
+symmetry augmentation.
 
 Common commands:
 
@@ -40,8 +43,13 @@ policy-value ResNet:
 
 ```powershell
 uv sync --extra train
-uv run python -m simplezero.training.orchestrator --backend torch --game gomoku --board-size 5 --iterations 1 --games-per-iteration 1 --simulations 8 --batch-size 16 --channels 32 --residual-blocks 2
+uv run python -m simplezero.training.orchestrator --backend torch --game gomoku --board-size 5 --iterations 1 --games-per-iteration 1 --simulations 8 --batch-size 16 --channels 32 --residual-blocks 2 --value-hidden 128 --weight-decay 0.0001
 ```
+
+Training uses board symmetry augmentation by default. For square games such as
+Gomoku and Tic-tac-toe, each sampled position is expanded through the eight
+rotation/reflection symmetries before it reaches the trainer. Use
+`--no-augment-symmetries` when you need a raw-sample debugging run.
 
 Use `--device cuda` after confirming CUDA works:
 

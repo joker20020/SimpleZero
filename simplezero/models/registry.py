@@ -27,6 +27,7 @@ def create_policy_value(game: Game, config: ModelConfig):
             config=TorchModelConfig(
                 channels=config.channels,
                 residual_blocks=config.residual_blocks,
+                value_hidden=config.value_hidden,
                 device=config.device,
             ),
         )

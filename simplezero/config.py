@@ -31,6 +31,7 @@ class ModelConfig:
     backend: str = "tabular"
     channels: int = 64
     residual_blocks: int = 4
+    value_hidden: int = 128
     device: str = "cpu"
 
 
@@ -57,6 +58,8 @@ class TrainingConfig:
     batch_size: int = 512
     epochs: int = 1
     learning_rate: float = 1e-3
+    weight_decay: float = 1e-4
+    augment_symmetries: bool = True
     replay_capacity: int = 50_000
 
 
@@ -153,7 +156,6 @@ def _normalize_model(section: dict[str, Any]) -> dict[str, Any]:
 
 def _normalize_training(section: dict[str, Any]) -> dict[str, Any]:
     section.pop("steps_per_iteration", None)
-    section.pop("weight_decay", None)
     section.pop("replay_window_size", None)
     return section
 

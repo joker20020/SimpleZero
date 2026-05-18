@@ -35,6 +35,15 @@ def main() -> None:
     train.add_argument("--device", default="cpu")
     train.add_argument("--channels", type=int, default=64)
     train.add_argument("--residual-blocks", type=int, default=4)
+    train.add_argument("--value-hidden", type=int, default=128)
+    train.add_argument("--train-epochs", type=int, default=1)
+    train.add_argument("--learning-rate", type=float, default=1e-3)
+    train.add_argument("--weight-decay", type=float, default=1e-4)
+    train.add_argument("--no-augment-symmetries", action="store_true")
+    train.add_argument("--c-puct", type=float, default=1.5)
+    train.add_argument("--dirichlet-alpha", type=float, default=0.3)
+    train.add_argument("--exploration-fraction", type=float, default=0.25)
+    train.add_argument("--temperature-moves", type=int, default=20)
     train.add_argument("--record-search", action="store_true")
     train.add_argument("--seed", type=int, default=20260518)
     train.add_argument("--fresh", action="store_true")
@@ -88,12 +97,21 @@ def main() -> None:
                 game_name=args.game,
                 board_size=args.board_size,
                 simulations=args.simulations,
+                c_puct=args.c_puct,
+                dirichlet_alpha=args.dirichlet_alpha,
+                exploration_fraction=args.exploration_fraction,
+                temperature_moves=args.temperature_moves,
                 batch_size=args.batch_size,
                 evaluation_games=args.evaluation_games,
                 backend=args.backend,
                 device=args.device,
                 channels=args.channels,
                 residual_blocks=args.residual_blocks,
+                value_hidden=args.value_hidden,
+                train_epochs=args.train_epochs,
+                learning_rate=args.learning_rate,
+                weight_decay=args.weight_decay,
+                augment_symmetries=not args.no_augment_symmetries,
                 record_search=args.record_search,
                 seed=args.seed,
                 resume=not args.fresh,

@@ -17,6 +17,10 @@ class WebConsoleTest(unittest.TestCase):
         self.assertIn("/api/arena/match", html)
         self.assertIn("zh-CN", html)
         self.assertIn("en-US", html)
+        self.assertIn("value_hidden", html)
+        self.assertIn("weight_decay", html)
+        self.assertIn("augment_symmetries", html)
+        self.assertIn("matchSummary", html)
 
     def test_dashboard_contains_real_chinese_localization(self) -> None:
         html = dashboard_html()
@@ -24,6 +28,8 @@ class WebConsoleTest(unittest.TestCase):
         self.assertIn("刷新", html)
         self.assertIn("训练", html)
         self.assertIn("推理", html)
+        self.assertIn("模型参数", html)
+        self.assertIn("对称增强", html)
 
 
 if __name__ == "__main__":
