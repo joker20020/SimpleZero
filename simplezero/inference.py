@@ -16,10 +16,11 @@ def infer_move(
     checkpoint_id: str | None = None,
     game_name: str = "gomoku",
     board_size: int = 9,
+    history_length: int = 8,
     simulations: int = 64,
     device: str = "cpu",
 ) -> dict:
-    game = create_game(game_name, board_size=board_size)
+    game = create_game(game_name, board_size=board_size, history_length=history_length)
     state = game.initial_state()
     for action in actions:
         state = game.next_state(state, action)
@@ -60,6 +61,7 @@ def main() -> None:
     parser.add_argument("--checkpoint-id", default=None)
     parser.add_argument("--game", dest="game_name", default="gomoku", choices=["gomoku", "tictactoe"])
     parser.add_argument("--board-size", type=int, default=9)
+    parser.add_argument("--history-length", type=int, default=8)
     parser.add_argument("--simulations", type=int, default=64)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--actions", default="")
@@ -71,9 +73,10 @@ def main() -> None:
                 run_dir=args.run_dir,
                 actions=actions,
                 checkpoint_id=args.checkpoint_id,
-                game_name=args.game_name,
-                board_size=args.board_size,
-                simulations=args.simulations,
+            game_name=args.game_name,
+            board_size=args.board_size,
+            history_length=args.history_length,
+            simulations=args.simulations,
                 device=args.device,
             ),
             ensure_ascii=False,

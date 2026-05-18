@@ -121,6 +121,26 @@ class EvaluatorOrchestratorTest(unittest.TestCase):
                 summary["metrics"]["samples_raw_trained"],
             )
 
+    def test_orchestrator_runs_multiple_training_steps(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            summary = run_training(
+                run_dir=directory,
+                iterations=1,
+                games_per_iteration=1,
+                game_name="tictactoe",
+                simulations=2,
+                batch_size=4,
+                training_steps=3,
+                evaluation_games=1,
+                seed=12,
+                verbose=False,
+                augment_symmetries=False,
+            )
+
+            self.assertEqual(summary["metrics"]["training_steps"], 3)
+            self.assertEqual(summary["metrics"]["samples_raw_trained"], 12)
+            self.assertEqual(summary["metrics"]["sample_updates"], 12)
+
 
 if __name__ == "__main__":
     unittest.main()

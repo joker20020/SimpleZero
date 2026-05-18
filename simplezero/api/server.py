@@ -31,6 +31,7 @@ class InferenceMoveRequest(BaseModel):
     checkpoint_id: str | None = None
     game_name: str = "gomoku"
     board_size: int = 9
+    history_length: int = 8
     simulations: int = 64
     device: str = "cpu"
 
@@ -41,6 +42,7 @@ class ArenaMatchRequest(BaseModel):
     reference: str | None = None
     game_name: str = "gomoku"
     board_size: int = 9
+    history_length: int = 8
     games: int = 20
     simulations: int = 64
     device: str = "cpu"
@@ -54,6 +56,7 @@ class TrainingRunRequest(BaseModel):
     games_per_iteration: int = 1
     game_name: str = "tictactoe"
     board_size: int = 3
+    history_length: int = 8
     simulations: int = 2
     c_puct: float = 1.5
     dirichlet_alpha: float = 0.3
@@ -61,6 +64,7 @@ class TrainingRunRequest(BaseModel):
     temperature_moves: int = 20
     batch_size: int = 8
     replay_capacity: int = 50_000
+    training_steps: int = 1
     evaluation_games: int = 1
     promotion_score_rate: float = 0.55
     backend: str = "tabular"
@@ -143,13 +147,14 @@ def create_app(runs_root: str | Path = "runs") -> FastAPI:
         return read_search_snapshots(_run_dir(root, run_id), limit=limit)
 
     @app.get("/api/games/{game_id}")
-    def get_game(game_id: str, board_size: int = 9) -> dict[str, Any]:
-        game = create_game(game_id, board_size=board_size)
+    def get_game(game_id: str, board_size: int = 9, history_length: int = 8) -> dict[str, Any]:
+        game = create_game(game_id, board_size=board_size, history_length=history_length)
         initial = game.initial_state()
         return {
             "name": game.name,
             "board_shape": game.board_shape,
             "action_size": game.action_size,
+            "input_planes": getattr(game, "input_planes", None),
             "initial_legal_actions": game.legal_actions(initial),
         }
 

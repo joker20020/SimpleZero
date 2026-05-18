@@ -29,7 +29,11 @@ class TorchTrainingOptionalTest(unittest.TestCase):
         network = ResidualPolicyValueNet(
             board_shape=game.board_shape,
             action_size=game.action_size,
-            config=TorchModelConfig(channels=8, residual_blocks=1),
+            config=TorchModelConfig(
+                input_planes=game.input_planes,
+                channels=8,
+                residual_blocks=1,
+            ),
         )
         policy_value = TorchPolicyValue(game, network)
         search = MCTSSearch(
@@ -59,7 +63,11 @@ class TorchTrainingOptionalTest(unittest.TestCase):
         network = ResidualPolicyValueNet(
             board_shape=game.board_shape,
             action_size=game.action_size,
-            config=TorchModelConfig(channels=8, residual_blocks=1),
+            config=TorchModelConfig(
+                input_planes=game.input_planes,
+                channels=8,
+                residual_blocks=1,
+            ),
         )
 
         with tempfile.TemporaryDirectory() as directory:

@@ -7,6 +7,7 @@ game:
   board_size: 15
   win_length: 5
   allow_overline: true
+  history_length: 8
 
 mcts:
   simulations: 128

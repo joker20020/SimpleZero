@@ -6,7 +6,7 @@ import argparse
 import json
 import random
 import time
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from simplezero.config import ExperimentConfig, load_experiment_config
@@ -33,6 +33,7 @@ def run_training(
     max_moves: int | None = None,
     game_name: str = "gomoku",
     board_size: int = 9,
+    history_length: int = 8,
     simulations: int = 64,
     c_puct: float = 1.5,
     dirichlet_alpha: float = 0.3,
@@ -40,6 +41,7 @@ def run_training(
     temperature_moves: int = 20,
     replay_capacity: int = 50_000,
     batch_size: int = 512,
+    training_steps: int = 1,
     evaluation_games: int = 8,
     promotion_score_rate: float = 0.55,
     backend: str = "tabular",
@@ -64,9 +66,14 @@ def run_training(
     if config_snapshot is None:
         config_snapshot = {
             "run": {"name": run_dir.name, "seed": seed},
-            "game": {"type": game_name, "board_size": board_size},
+            "game": {
+                "type": game_name,
+                "board_size": board_size,
+                "history_length": history_length,
+            },
             "model": {
                 "backend": backend,
+                "input_planes": 2 * history_length + 1,
                 "channels": channels,
                 "residual_blocks": residual_blocks,
                 "value_hidden": value_hidden,
@@ -88,6 +95,7 @@ def run_training(
             "training": {
                 "iterations": iterations,
                 "batch_size": batch_size,
+                "training_steps": training_steps,
                 "epochs": train_epochs,
                 "learning_rate": learning_rate,
                 "weight_decay": weight_decay,
@@ -106,7 +114,7 @@ def run_training(
         f"backend={backend} iterations={iterations} resume={resume}",
     )
 
-    game = create_game(game_name, board_size=board_size)
+    game = create_game(game_name, board_size=board_size, history_length=history_length)
     checkpoint_store = CheckpointStore(run_dir)
     metrics = MetricsWriter(run_dir)
     games_writer = GamesWriter(run_dir, board_size=game.board_shape[0])
@@ -160,15 +168,18 @@ def run_training(
             msg = (
                 "The latest torch checkpoint in this run directory was trained for "
                 f"board_shape={loaded_model.board_shape}, action_size={loaded_model.action_size}, "
+                f"input_planes={loaded_model.config.input_planes}, "
                 f"but the requested game requires board_shape={game.board_shape}, "
-                f"action_size={game.action_size}. Use a new run directory or match the "
-                "game and board size of the existing checkpoint."
+                f"action_size={game.action_size}, input_planes={getattr(game, 'input_planes', 3)}. "
+                "Use a new run directory or match the game, board size, and history length "
+                "of the existing checkpoint."
             )
             raise ValueError(msg)
         model = loaded_model or ResidualPolicyValueNet(
             board_shape=game.board_shape,
             action_size=game.action_size,
             config=TorchModelConfig(
+                input_planes=getattr(game, "input_planes", 3),
                 channels=channels,
                 residual_blocks=residual_blocks,
                 value_hidden=value_hidden,
@@ -272,15 +283,22 @@ def run_training(
 
         train_started = time.perf_counter()
         _log(verbose, f"[simplezero] iteration {iteration}: training starting samples={len(replay)}")
-        training_batch = replay.sample(batch_size)
-        augmented_batch = augment_samples(game, training_batch, enabled=augment_symmetries)
-        if augment_symmetries:
-            _log(
-                verbose,
-                f"[simplezero] iteration {iteration}: augmentation expanded "
-                f"{len(training_batch)} -> {len(augmented_batch)} samples",
-            )
-        train_result = trainer.train(augmented_batch)
+        raw_samples_trained = 0
+        augmented_samples_trained = 0
+        train_results = []
+        for train_step in range(max(1, training_steps)):
+            training_batch = replay.sample(batch_size)
+            augmented_batch = augment_samples(game, training_batch, enabled=augment_symmetries)
+            raw_samples_trained += len(training_batch)
+            augmented_samples_trained += len(augmented_batch)
+            if augment_symmetries:
+                _log(
+                    verbose,
+                    f"[simplezero] iteration {iteration}: training step {train_step + 1}/{max(1, training_steps)} "
+                    f"augmentation expanded {len(training_batch)} -> {len(augmented_batch)} samples",
+                )
+            train_results.append(trainer.train(augmented_batch))
+        train_result = _aggregate_train_results(train_results)
         train_seconds = max(time.perf_counter() - train_started, 1e-9)
         samples_pruned, samples_retained = samples_writer.prune(replay_capacity)
         if samples_pruned:
@@ -303,7 +321,9 @@ def run_training(
             "games": len(records),
             "samples_total": len(replay),
             "samples_trained": train_result.samples,
-            "samples_raw_trained": len(training_batch),
+            "samples_raw_trained": raw_samples_trained,
+            "sample_updates": augmented_samples_trained,
+            "training_steps": max(1, training_steps),
             "samples_retained": samples_retained,
             "samples_pruned": samples_pruned,
             "augment_symmetries": 1.0 if augment_symmetries else 0.0,
@@ -375,7 +395,56 @@ def run_training(
 
 
 def _torch_model_matches_game(model, game) -> bool:
-    return tuple(model.board_shape) == tuple(game.board_shape) and model.action_size == game.action_size
+    return (
+        tuple(model.board_shape) == tuple(game.board_shape)
+        and model.action_size == game.action_size
+        and model.config.input_planes == getattr(game, "input_planes", model.config.input_planes)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _TrainAggregate:
+    samples: int
+    unique_states: int = 0
+    value_abs_mean: float = 0.0
+    steps: int = 0
+    loss_total: float = 0.0
+    loss_policy: float = 0.0
+    loss_value: float = 0.0
+
+
+def _aggregate_train_results(results) -> _TrainAggregate:
+    if not results:
+        return _TrainAggregate(samples=0)
+    samples = sum(result.samples for result in results)
+    steps = sum(getattr(result, "steps", 0) for result in results)
+    weighted_value = sum(
+        getattr(result, "value_abs_mean", 0.0) * result.samples
+        for result in results
+    )
+    return _TrainAggregate(
+        samples=samples,
+        unique_states=getattr(results[-1], "unique_states", 0),
+        value_abs_mean=weighted_value / samples if samples else 0.0,
+        steps=steps,
+        loss_total=_weighted_metric(results, "loss_total"),
+        loss_policy=_weighted_metric(results, "loss_policy"),
+        loss_value=_weighted_metric(results, "loss_value"),
+    )
+
+
+def _weighted_metric(results, name: str) -> float:
+    total = 0.0
+    weight_sum = 0
+    for result in results:
+        if not hasattr(result, name):
+            continue
+        weight = getattr(result, "steps", 0) or 1
+        total += getattr(result, name) * weight
+        weight_sum += weight
+    if weight_sum == 0:
+        return 0.0
+    return total / weight_sum
 
 
 def _sample_matches_game(sample, game) -> bool:
@@ -391,7 +460,7 @@ def _sample_matches_game(sample, game) -> bool:
 
 
 def _encoded_state_matches_game(encoded_state, game) -> bool:
-    if len(encoded_state) == 0:
+    if len(encoded_state) != getattr(game, "input_planes", len(encoded_state)):
         return False
     for plane in encoded_state:
         if _nested_shape(plane) != tuple(game.board_shape):
@@ -438,6 +507,7 @@ def run_training_from_config(
         max_moves=config.self_play.max_moves,
         game_name=config.game.type,
         board_size=config.game.board_size,
+        history_length=config.game.history_length,
         simulations=config.mcts.simulations,
         c_puct=config.mcts.c_puct,
         dirichlet_alpha=config.mcts.dirichlet_alpha,
@@ -445,6 +515,7 @@ def run_training_from_config(
         temperature_moves=config.mcts.temperature_moves,
         replay_capacity=config.training.replay_capacity,
         batch_size=config.training.batch_size,
+        training_steps=config.training.training_steps,
         evaluation_games=config.evaluation.games,
         promotion_score_rate=config.evaluation.promotion_score_rate,
         backend=config.model.backend,
@@ -474,12 +545,14 @@ def main() -> None:
     parser.add_argument("--max-moves", type=int, default=None)
     parser.add_argument("--game", default="gomoku", choices=["gomoku", "tictactoe"])
     parser.add_argument("--board-size", type=int, default=9)
+    parser.add_argument("--history-length", type=int, default=8)
     parser.add_argument("--simulations", type=int, default=64)
     parser.add_argument("--c-puct", type=float, default=1.5)
     parser.add_argument("--dirichlet-alpha", type=float, default=0.3)
     parser.add_argument("--exploration-fraction", type=float, default=0.25)
     parser.add_argument("--temperature-moves", type=int, default=20)
     parser.add_argument("--batch-size", type=int, default=512)
+    parser.add_argument("--training-steps", type=int, default=1)
     parser.add_argument("--evaluation-games", type=int, default=8)
     parser.add_argument("--promotion-score-rate", type=float, default=0.55)
     parser.add_argument("--backend", default="tabular", choices=["tabular", "torch"])
@@ -507,12 +580,14 @@ def main() -> None:
             max_moves=args.max_moves,
             game_name=args.game,
             board_size=args.board_size,
+            history_length=args.history_length,
             simulations=args.simulations,
             c_puct=args.c_puct,
             dirichlet_alpha=args.dirichlet_alpha,
             exploration_fraction=args.exploration_fraction,
             temperature_moves=args.temperature_moves,
             batch_size=args.batch_size,
+            training_steps=args.training_steps,
             evaluation_games=args.evaluation_games,
             promotion_score_rate=args.promotion_score_rate,
             backend=args.backend,

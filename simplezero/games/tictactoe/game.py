@@ -14,6 +14,7 @@ class TicTacToeState:
     current_player: int = 1
     last_action: int | None = None
     move_count: int = 0
+    history: tuple[tuple[int, ...], ...] = ()
 
     @property
     def winner(self) -> int:
@@ -38,8 +39,13 @@ class TicTacToeGame(Game[TicTacToeState]):
     board_shape = (3, 3)
     action_size = 9
 
+    def __init__(self, history_length: int = 8) -> None:
+        self.history_length = history_length
+        self.input_planes = 2 * history_length + 1
+
     def initial_state(self) -> TicTacToeState:
-        return TicTacToeState(board=(0,) * self.action_size)
+        board = (0,) * self.action_size
+        return TicTacToeState(board=board, history=(board,))
 
     def current_player(self, state: TicTacToeState) -> int:
         return state.current_player
@@ -61,11 +67,13 @@ class TicTacToeGame(Game[TicTacToeState]):
             raise ValueError(msg)
         board = list(state.board)
         board[action] = state.current_player
+        next_board = tuple(board)
         return TicTacToeState(
-            board=tuple(board),
+            board=next_board,
             current_player=-state.current_player,
             last_action=action,
             move_count=state.move_count + 1,
+            history=(next_board, *self._history_boards(state))[: self.history_length],
         )
 
     def is_terminal(self, state: TicTacToeState) -> bool:
@@ -78,23 +86,16 @@ class TicTacToeGame(Game[TicTacToeState]):
         return 1.0 if winner == state.current_player else -1.0
 
     def encode(self, state: TicTacToeState) -> EncodedState:
-        current: list[tuple[float, ...]] = []
-        opponent: list[tuple[float, ...]] = []
-        last_move: list[tuple[float, ...]] = []
-        for row in range(3):
-            current_row: list[float] = []
-            opponent_row: list[float] = []
-            last_row: list[float] = []
-            for col in range(3):
-                action = self.coord_to_action((row, col))
-                cell = state.board[action]
-                current_row.append(1.0 if cell == state.current_player else 0.0)
-                opponent_row.append(1.0 if cell == -state.current_player else 0.0)
-                last_row.append(1.0 if state.last_action == action else 0.0)
-            current.append(tuple(current_row))
-            opponent.append(tuple(opponent_row))
-            last_move.append(tuple(last_row))
-        return (tuple(current), tuple(opponent), tuple(last_move))
+        planes: list[tuple[tuple[float, ...], ...]] = []
+        zero_board = (0,) * self.action_size
+        history = self._history_boards(state)
+        for index in range(self.history_length):
+            board = history[index] if index < len(history) else zero_board
+            planes.append(self._player_plane(board, state.current_player))
+            planes.append(self._player_plane(board, -state.current_player))
+        color_value = 1.0 if state.current_player == 1 else 0.0
+        planes.append(tuple(tuple(color_value for _ in range(3)) for _ in range(3)))
+        return tuple(planes)
 
     def action_to_coord(self, action: int) -> tuple[int, int]:
         if action < 0 or action >= self.action_size:
@@ -153,3 +154,16 @@ class TicTacToeGame(Game[TicTacToeState]):
             target_row, target_col = transform(row, col, 3)
             transformed[self.coord_to_action((target_row, target_col))] = float(value)
         return tuple(transformed)
+
+    def _player_plane(
+        self,
+        board: tuple[int, ...],
+        player: int,
+    ) -> tuple[tuple[float, ...], ...]:
+        return tuple(
+            tuple(1.0 if board[row * 3 + col] == player else 0.0 for col in range(3))
+            for row in range(3)
+        )
+
+    def _history_boards(self, state: TicTacToeState) -> tuple[tuple[int, ...], ...]:
+        return state.history or (state.board,)

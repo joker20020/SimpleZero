@@ -17,13 +17,14 @@ def run_arena(
     reference: str | None = None,
     game_name: str = "gomoku",
     board_size: int = 9,
+    history_length: int = 8,
     games: int = 20,
     simulations: int = 64,
     device: str = "cpu",
     seed: int = 20260518,
     opening_actions: list[int] | None = None,
 ) -> dict:
-    game = create_game(game_name, board_size=board_size)
+    game = create_game(game_name, board_size=board_size, history_length=history_length)
     candidate_policy, candidate_meta = load_policy_value(
         game,
         run_dir,
@@ -61,6 +62,7 @@ def main() -> None:
     parser.add_argument("--reference", default=None)
     parser.add_argument("--game", dest="game_name", default="gomoku", choices=["gomoku", "tictactoe"])
     parser.add_argument("--board-size", type=int, default=9)
+    parser.add_argument("--history-length", type=int, default=8)
     parser.add_argument("--games", type=int, default=20)
     parser.add_argument("--simulations", type=int, default=64)
     parser.add_argument("--device", default="cpu")

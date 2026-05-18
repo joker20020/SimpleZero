@@ -170,6 +170,13 @@ def build_torch_policy_value(
     config: TorchModelConfig | None = None,
 ) -> TorchPolicyValue[StateT]:
     model_config = config or TorchModelConfig()
+    model_config = TorchModelConfig(
+        input_planes=getattr(game, "input_planes", model_config.input_planes),
+        channels=model_config.channels,
+        residual_blocks=model_config.residual_blocks,
+        value_hidden=model_config.value_hidden,
+        device=model_config.device,
+    )
     network = ResidualPolicyValueNet(
         board_shape=game.board_shape,
         action_size=game.action_size,

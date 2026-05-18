@@ -56,6 +56,12 @@ use this cap directly, and `samples/samples.jsonl` is compacted after every
 training iteration so old positions do not accumulate on disk or reappear after
 resume.
 
+The self-play target policy follows the AlphaGo Zero/AlphaZero visit-count
+target: root visit counts are transformed by the active temperature before they
+are stored as `pi`. Each training iteration can run multiple replay updates with
+`--training-steps`, matching the paper-style loop of sampling mini-batches from
+recent self-play data.
+
 Use `--device cuda` after confirming CUDA works:
 
 ```powershell

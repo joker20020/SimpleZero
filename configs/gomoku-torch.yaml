@@ -6,9 +6,11 @@ game:
   type: gomoku
   board_size: 9
   win_length: 5
+  history_length: 8
 
 model:
   backend: torch
+  input_planes: 17
   channels: 64
   residual_blocks: 4
   value_hidden: 128
@@ -25,6 +27,7 @@ self_play:
 
 training:
   batch_size: 128
+  training_steps: 1
   epochs: 1
   learning_rate: 0.001
   weight_decay: 0.0001

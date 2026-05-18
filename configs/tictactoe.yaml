@@ -4,6 +4,7 @@ run:
 
 game:
   type: tictactoe
+  history_length: 8
 
 mcts:
   simulations: 64

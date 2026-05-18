@@ -56,6 +56,21 @@ class GomokuGameTest(unittest.TestCase):
             self.assertAlmostEqual(sum(transformed_policy), 1.0)
             self.assertEqual(max(transformed_policy), 1.0)
 
+    def test_encode_uses_alphazero_history_planes(self) -> None:
+        game = GomokuGame(board_size=5, history_length=2)
+        state = game.initial_state()
+        state = game.next_state(state, game.coord_to_action((0, 0)))
+        state = game.next_state(state, game.coord_to_action((1, 1)))
+
+        encoded = game.encode(state)
+
+        self.assertEqual(game.input_planes, 5)
+        self.assertEqual(len(encoded), 5)
+        self.assertEqual(encoded[0][1][1], 0.0)
+        self.assertEqual(encoded[1][1][1], 1.0)
+        self.assertEqual(encoded[2][0][0], 1.0)
+        self.assertEqual(encoded[4][0][0], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

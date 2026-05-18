@@ -16,6 +16,7 @@ class Game(ABC, Generic[StateT]):
     name: str
     board_shape: tuple[int, ...]
     action_size: int
+    input_planes: int
 
     @abstractmethod
     def initial_state(self) -> StateT:

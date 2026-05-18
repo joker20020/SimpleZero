@@ -28,9 +28,11 @@ def main() -> None:
     train.add_argument("--games-per-iteration", type=int, default=4)
     train.add_argument("--game", default="gomoku", choices=["gomoku", "tictactoe"])
     train.add_argument("--board-size", type=int, default=9)
+    train.add_argument("--history-length", type=int, default=8)
     train.add_argument("--simulations", type=int, default=64)
     train.add_argument("--batch-size", type=int, default=512)
     train.add_argument("--replay-capacity", type=int, default=50_000)
+    train.add_argument("--training-steps", type=int, default=1)
     train.add_argument("--evaluation-games", type=int, default=8)
     train.add_argument("--backend", default="tabular", choices=["tabular", "torch"])
     train.add_argument("--device", default="cpu")
@@ -58,6 +60,7 @@ def main() -> None:
     infer.add_argument("--checkpoint-id", default=None)
     infer.add_argument("--game", dest="game_name", default="gomoku", choices=["gomoku", "tictactoe"])
     infer.add_argument("--board-size", type=int, default=9)
+    infer.add_argument("--history-length", type=int, default=8)
     infer.add_argument("--simulations", type=int, default=64)
     infer.add_argument("--device", default="cpu")
     infer.add_argument("--actions", default="")
@@ -68,6 +71,7 @@ def main() -> None:
     arena.add_argument("--reference", default=None)
     arena.add_argument("--game", dest="game_name", default="gomoku", choices=["gomoku", "tictactoe"])
     arena.add_argument("--board-size", type=int, default=9)
+    arena.add_argument("--history-length", type=int, default=8)
     arena.add_argument("--games", type=int, default=20)
     arena.add_argument("--simulations", type=int, default=64)
     arena.add_argument("--device", default="cpu")
@@ -97,6 +101,7 @@ def main() -> None:
                 games_per_iteration=args.games_per_iteration,
                 game_name=args.game,
                 board_size=args.board_size,
+                history_length=args.history_length,
                 simulations=args.simulations,
                 c_puct=args.c_puct,
                 dirichlet_alpha=args.dirichlet_alpha,
@@ -104,6 +109,7 @@ def main() -> None:
                 temperature_moves=args.temperature_moves,
                 batch_size=args.batch_size,
                 replay_capacity=args.replay_capacity,
+                training_steps=args.training_steps,
                 evaluation_games=args.evaluation_games,
                 backend=args.backend,
                 device=args.device,
@@ -131,6 +137,7 @@ def main() -> None:
                     checkpoint_id=args.checkpoint_id,
                     game_name=args.game_name,
                     board_size=args.board_size,
+                    history_length=args.history_length,
                     simulations=args.simulations,
                     device=args.device,
                 ),

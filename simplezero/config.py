@@ -24,11 +24,13 @@ class GameConfig:
     board_size: int = 9
     win_length: int = 5
     allow_overline: bool = True
+    history_length: int = 8
 
 
 @dataclass(frozen=True, slots=True)
 class ModelConfig:
     backend: str = "tabular"
+    input_planes: int = 0
     channels: int = 64
     residual_blocks: int = 4
     value_hidden: int = 128
@@ -56,6 +58,7 @@ class SelfPlayConfig:
 class TrainingConfig:
     iterations: int = 2
     batch_size: int = 512
+    training_steps: int = 1
     epochs: int = 1
     learning_rate: float = 1e-3
     weight_decay: float = 1e-4
@@ -155,7 +158,10 @@ def _normalize_model(section: dict[str, Any]) -> dict[str, Any]:
 
 
 def _normalize_training(section: dict[str, Any]) -> dict[str, Any]:
-    section.pop("steps_per_iteration", None)
+    if "steps_per_iteration" in section and "training_steps" not in section:
+        section["training_steps"] = section.pop("steps_per_iteration")
+    else:
+        section.pop("steps_per_iteration", None)
     section.pop("replay_window_size", None)
     return section
 

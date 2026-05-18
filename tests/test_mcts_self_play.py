@@ -28,6 +28,24 @@ class MCTSSelfPlayTest(unittest.TestCase):
         self.assertEqual(len(result.policy), game.action_size)
         self.assertGreater(len(result.root_actions), 0)
 
+    def test_temperature_zero_returns_one_hot_policy_target(self) -> None:
+        rng = random.Random(13)
+        game = GomokuGame(board_size=5)
+        model = UniformPolicyValue(game)
+        search = MCTSSearch(
+            game,
+            model,
+            config=SearchConfig(simulations=12, add_root_noise=False),
+            rng=rng,
+        )
+
+        result = search.run(game.initial_state(), temperature=0.0)
+
+        self.assertAlmostEqual(sum(result.policy), 1.0)
+        self.assertEqual(max(result.policy), 1.0)
+        self.assertEqual(sum(1 for probability in result.policy if probability > 0.0), 1)
+        self.assertEqual(result.action, max(range(len(result.policy)), key=result.policy.__getitem__))
+
     def test_self_play_generates_aligned_samples(self) -> None:
         rng = random.Random(11)
         game = GomokuGame(board_size=5)

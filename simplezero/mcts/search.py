@@ -73,11 +73,9 @@ class MCTSSearch(Generic[StateT]):
             value = self._evaluate(node)
             self._backpropagate(search_path, value)
 
-        policy = self._visit_policy(root)
-        action = self._sample_action(
-            policy,
-            self.config.temperature if temperature is None else temperature,
-        )
+        active_temperature = self.config.temperature if temperature is None else temperature
+        policy = self._visit_policy(root, active_temperature)
+        action = self._sample_action(policy)
         root_actions = tuple(
             sorted(
                 (
@@ -141,7 +139,7 @@ class MCTSSearch(Generic[StateT]):
             node.visit_count += 1
             value = -value
 
-    def _visit_policy(self, root: Node[StateT]) -> tuple[float, ...]:
+    def _visit_policy(self, root: Node[StateT], temperature: float) -> tuple[float, ...]:
         policy = [0.0 for _ in range(self.game.action_size)]
         total_visits = sum(child.visit_count for child in root.children.values())
         if total_visits == 0:
@@ -153,16 +151,31 @@ class MCTSSearch(Generic[StateT]):
                 policy[action] = probability
             return tuple(policy)
 
+        if temperature <= 1e-8:
+            action, _ = max(
+                root.children.items(),
+                key=lambda item: (item[1].visit_count, item[1].prior),
+            )
+            policy[action] = 1.0
+            return tuple(policy)
+
+        adjusted_counts = {
+            action: child.visit_count ** (1.0 / temperature)
+            for action, child in root.children.items()
+        }
+        adjusted_total = sum(adjusted_counts.values())
+        if adjusted_total <= 0.0:
+            probability = 1.0 / len(root.children)
+            for action in root.children:
+                policy[action] = probability
+            return tuple(policy)
+
         for action, child in root.children.items():
-            policy[action] = child.visit_count / total_visits
+            policy[action] = adjusted_counts[action] / adjusted_total
         return tuple(policy)
 
-    def _sample_action(self, policy: Sequence[float], temperature: float) -> int:
-        if temperature <= 1e-8:
-            return max(range(len(policy)), key=lambda action: policy[action])
-
-        adjusted = [probability ** (1.0 / temperature) for probability in policy]
-        total = sum(adjusted)
+    def _sample_action(self, policy: Sequence[float]) -> int:
+        total = sum(policy)
         if total <= 0.0:
             legal_actions = [index for index, probability in enumerate(policy) if probability > 0]
             if not legal_actions:
@@ -172,11 +185,11 @@ class MCTSSearch(Generic[StateT]):
 
         threshold = self.rng.random() * total
         cumulative = 0.0
-        for action, probability in enumerate(adjusted):
+        for action, probability in enumerate(policy):
             cumulative += probability
             if cumulative >= threshold:
                 return action
-        return len(adjusted) - 1
+        return len(policy) - 1
 
     def _masked_softmax(
         self,

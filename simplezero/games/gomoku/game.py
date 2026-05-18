@@ -21,6 +21,7 @@ class GomokuState:
     current_player: int = 1
     last_action: int | None = None
     move_count: int = 0
+    history: tuple[tuple[int, ...], ...] = ()
 
     @property
     def winner(self) -> int:
@@ -64,6 +65,7 @@ class GomokuGame(Game[GomokuState]):
         board_size: int = 15,
         win_length: int = 5,
         allow_overline: bool = True,
+        history_length: int = 8,
     ) -> None:
         if board_size < win_length:
             msg = "board_size must be greater than or equal to win_length"
@@ -75,14 +77,18 @@ class GomokuGame(Game[GomokuState]):
         self.board_size = board_size
         self.win_length = win_length
         self.allow_overline = allow_overline
+        self.history_length = history_length
         self.board_shape = (board_size, board_size)
         self.action_size = board_size * board_size
+        self.input_planes = 2 * history_length + 1
 
     def initial_state(self) -> GomokuState:
+        board = (0,) * self.action_size
         return GomokuState(
-            board=(0,) * self.action_size,
+            board=board,
             board_size=self.board_size,
             current_player=1,
+            history=(board,),
         )
 
     def current_player(self, state: GomokuState) -> int:
@@ -107,12 +113,14 @@ class GomokuGame(Game[GomokuState]):
 
         board = list(state.board)
         board[action] = state.current_player
+        next_board = tuple(board)
         return GomokuState(
-            board=tuple(board),
+            board=next_board,
             board_size=self.board_size,
             current_player=-state.current_player,
             last_action=action,
             move_count=state.move_count + 1,
+            history=(next_board, *self._history_boards(state))[: self.history_length],
         )
 
     def is_terminal(self, state: GomokuState) -> bool:
@@ -128,25 +136,21 @@ class GomokuGame(Game[GomokuState]):
 
     def encode(self, state: GomokuState) -> EncodedState:
         self._validate_state(state)
-        current: list[tuple[float, ...]] = []
-        opponent: list[tuple[float, ...]] = []
-        last_move: list[tuple[float, ...]] = []
-
-        for row in range(self.board_size):
-            current_row: list[float] = []
-            opponent_row: list[float] = []
-            last_row: list[float] = []
-            for col in range(self.board_size):
-                index = row * self.board_size + col
-                cell = state.board[index]
-                current_row.append(1.0 if cell == state.current_player else 0.0)
-                opponent_row.append(1.0 if cell == -state.current_player else 0.0)
-                last_row.append(1.0 if state.last_action == index else 0.0)
-            current.append(tuple(current_row))
-            opponent.append(tuple(opponent_row))
-            last_move.append(tuple(last_row))
-
-        return (tuple(current), tuple(opponent), tuple(last_move))
+        planes: list[tuple[tuple[float, ...], ...]] = []
+        zero_board = (0,) * self.action_size
+        history = self._history_boards(state)
+        for index in range(self.history_length):
+            board = history[index] if index < len(history) else zero_board
+            planes.append(self._player_plane(board, state.current_player))
+            planes.append(self._player_plane(board, -state.current_player))
+        color_value = 1.0 if state.current_player == 1 else 0.0
+        planes.append(
+            tuple(
+                tuple(color_value for _ in range(self.board_size))
+                for _ in range(self.board_size)
+            )
+        )
+        return tuple(planes)
 
     def action_to_coord(self, action: int) -> tuple[int, int]:
         if action < 0 or action >= self.action_size:
@@ -208,6 +212,24 @@ class GomokuGame(Game[GomokuState]):
             transformed[self.coord_to_action((target_row, target_col))] = float(value)
         return tuple(transformed)
 
+    def _player_plane(
+        self,
+        board: tuple[int, ...],
+        player: int,
+    ) -> tuple[tuple[float, ...], ...]:
+        rows: list[tuple[float, ...]] = []
+        for row in range(self.board_size):
+            rows.append(
+                tuple(
+                    1.0 if board[row * self.board_size + col] == player else 0.0
+                    for col in range(self.board_size)
+                )
+            )
+        return tuple(rows)
+
+    def _history_boards(self, state: GomokuState) -> tuple[tuple[int, ...], ...]:
+        return state.history or (state.board,)
+
     def _validate_state(self, state: GomokuState) -> None:
         if state.board_size != self.board_size:
             msg = "State board size does not match this game instance."
@@ -215,3 +237,7 @@ class GomokuGame(Game[GomokuState]):
         if len(state.board) != self.action_size:
             msg = "State board length does not match this game instance."
             raise ValueError(msg)
+        for board in state.history:
+            if len(board) != self.action_size:
+                msg = "State history board length does not match this game instance."
+                raise ValueError(msg)

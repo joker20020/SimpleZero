@@ -25,6 +25,7 @@ def create_policy_value(game: Game, config: ModelConfig):
             board_shape=game.board_shape,
             action_size=game.action_size,
             config=TorchModelConfig(
+                input_planes=getattr(game, "input_planes", config.input_planes or 3),
                 channels=config.channels,
                 residual_blocks=config.residual_blocks,
                 value_hidden=config.value_hidden,
