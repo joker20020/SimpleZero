@@ -3,6 +3,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from simplezero.games.gomoku import GomokuGame
 from simplezero.models import CenterBiasPolicyValue, UniformPolicyValue
@@ -140,6 +141,66 @@ class EvaluatorOrchestratorTest(unittest.TestCase):
             self.assertEqual(summary["metrics"]["training_steps"], 3)
             self.assertEqual(summary["metrics"]["samples_raw_trained"], 12)
             self.assertEqual(summary["metrics"]["sample_updates"], 12)
+
+    def test_rejected_candidate_keeps_best_for_next_self_play(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            seen_model_sizes: list[int] = []
+
+            def forced_rejection(*args, **kwargs):
+                from simplezero.training.evaluator import EvaluationResult
+
+                return EvaluationResult(
+                    games=1,
+                    candidate_wins=0,
+                    reference_wins=1,
+                    draws=0,
+                    candidate_win_rate=0.0,
+                    candidate_score_rate=0.0,
+                    avg_moves=1.0,
+                )
+
+            def capture_play_game(game, search, **kwargs):
+                seen_model_sizes.append(len(search.policy_value_fn.entries))
+                from simplezero.training.self_play import SelfPlayRecord, SelfPlaySample
+
+                state = game.initial_state()
+                return SelfPlayRecord(
+                    samples=(
+                        SelfPlaySample(
+                            state=state,
+                            policy=(1.0 / game.action_size,) * game.action_size,
+                            value=0.0,
+                            player=1,
+                            move_index=0,
+                        ),
+                    ),
+                    actions=(0,),
+                    terminal_state=game.next_state(state, 0),
+                    outcome=0.0,
+                )
+
+            with (
+                patch("simplezero.training.orchestrator.evaluate_models", forced_rejection),
+                patch("simplezero.training.orchestrator.play_game", capture_play_game),
+            ):
+                summary = run_training(
+                    run_dir=directory,
+                    iterations=2,
+                    games_per_iteration=1,
+                    game_name="tictactoe",
+                    simulations=1,
+                    batch_size=1,
+                    evaluation_games=1,
+                    promotion_score_rate=1.0,
+                    seed=13,
+                    verbose=False,
+                    augment_symmetries=False,
+                    resume=False,
+                )
+
+            self.assertEqual(seen_model_sizes, [0, 0])
+            self.assertEqual(summary["best_checkpoint"]["checkpoint_id"], "ckpt_000000_best")
+            self.assertEqual(summary["evaluation"]["promoted"], 0.0)
 
 
 if __name__ == "__main__":

@@ -136,14 +136,13 @@ def run_training(
             )
 
     if backend == "tabular":
-        model = checkpoint_store.load_tabular(game) if resume else TabularPolicyValue(game)
-        trainer = TabularTrainer(model)
         save_model = checkpoint_store.save_tabular
         best_metadata = checkpoint_store.latest(role="best", model_type="tabular") if resume else None
         if best_metadata is None:
             _log(verbose, "[simplezero] creating bootstrap best checkpoint")
+            bootstrap_model = TabularPolicyValue(game)
             best_metadata = save_model(
-                model,
+                bootstrap_model,
                 game,
                 iteration=0,
                 role="best",
@@ -175,7 +174,7 @@ def run_training(
                 "of the existing checkpoint."
             )
             raise ValueError(msg)
-        model = loaded_model or ResidualPolicyValueNet(
+        bootstrap_model = loaded_model or ResidualPolicyValueNet(
             board_shape=game.board_shape,
             action_size=game.action_size,
             config=TorchModelConfig(
@@ -186,23 +185,12 @@ def run_training(
                 device=device,
             ),
         )
-        policy_value = TorchPolicyValue(game, model)
-        trainer = TorchPolicyValueTrainer(
-            game,
-            model,
-            config=TorchTrainConfig(
-                batch_size=batch_size,
-                epochs=train_epochs,
-                learning_rate=learning_rate,
-                weight_decay=weight_decay,
-            ),
-        )
         save_model = checkpoint_store.save_torch
         best_metadata = checkpoint_store.latest(role="best", model_type="torch") if resume else None
         if best_metadata is None:
             _log(verbose, "[simplezero] creating bootstrap best checkpoint")
             best_metadata = save_model(
-                model,
+                bootstrap_model,
                 game,
                 iteration=0,
                 role="best",
@@ -225,13 +213,24 @@ def run_training(
         iteration_started = time.perf_counter()
         _log(verbose, f"[simplezero] iteration {iteration}/{end_iteration}: self-play starting")
         if backend == "tabular":
-            active_policy_value = model
-            reference_policy_value = checkpoint_store.load_tabular(game)
+            reference_policy_value = checkpoint_store.load_tabular(
+                game,
+                checkpoint_id=best_metadata.checkpoint_id,
+            )
+            candidate_model = checkpoint_store.load_tabular(
+                game,
+                checkpoint_id=best_metadata.checkpoint_id,
+            )
+            active_policy_value = reference_policy_value
+            trainer = TabularTrainer(candidate_model)
         else:
             from simplezero.models.torch_resnet import TorchPolicyValue
+            from simplezero.training.torch_trainer import TorchPolicyValueTrainer, TorchTrainConfig
 
-            active_policy_value = policy_value
-            reference_network = checkpoint_store.load_torch(device=device)
+            reference_network = checkpoint_store.load_torch(
+                checkpoint_id=best_metadata.checkpoint_id,
+                device=device,
+            )
             if reference_network is not None and not _torch_model_matches_game(reference_network, game):
                 msg = (
                     "The best torch checkpoint in this run directory is incompatible "
@@ -239,7 +238,22 @@ def run_training(
                     "or train with matching settings."
                 )
                 raise ValueError(msg)
-            reference_policy_value = TorchPolicyValue(game, reference_network or model)
+            candidate_model = checkpoint_store.load_torch(
+                checkpoint_id=best_metadata.checkpoint_id,
+                device=device,
+            )
+            reference_policy_value = TorchPolicyValue(game, reference_network)
+            active_policy_value = reference_policy_value
+            trainer = TorchPolicyValueTrainer(
+                game,
+                candidate_model,
+                config=TorchTrainConfig(
+                    batch_size=batch_size,
+                    epochs=train_epochs,
+                    learning_rate=learning_rate,
+                    weight_decay=weight_decay,
+                ),
+            )
 
         search = MCTSSearch(
             game,
@@ -347,7 +361,7 @@ def run_training(
 
         metrics.write("training.iteration", iteration, payload)
         metadata = save_model(
-            model,
+            candidate_model,
             game,
             iteration=iteration,
             role="candidate",
@@ -355,9 +369,14 @@ def run_training(
         )
         _log(verbose, f"[simplezero] iteration {iteration}: candidate saved {metadata.checkpoint_id}")
         _log(verbose, f"[simplezero] iteration {iteration}: evaluation starting games={evaluation_games}")
+        candidate_policy_value = (
+            candidate_model
+            if backend == "tabular"
+            else TorchPolicyValue(game, candidate_model)
+        )
         evaluation = evaluate_models(
             game,
-            candidate_policy_value=active_policy_value,
+            candidate_policy_value=candidate_policy_value,
             reference_policy_value=reference_policy_value,
             games=evaluation_games,
             simulations=max(1, simulations // 2),
@@ -375,13 +394,19 @@ def run_training(
         )
         if promoted:
             best_metadata = save_model(
-                model,
+                candidate_model,
                 game,
                 iteration=iteration,
                 role="best",
                 metrics=eval_metrics,
             )
             _log(verbose, f"[simplezero] iteration {iteration}: promoted to best {best_metadata.checkpoint_id}")
+        else:
+            _log(
+                verbose,
+                f"[simplezero] iteration {iteration}: candidate rejected; "
+                f"next self-play will reload best {best_metadata.checkpoint_id}",
+            )
 
         latest_summary = {
             "checkpoint": asdict(metadata),

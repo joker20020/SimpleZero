@@ -34,6 +34,7 @@ def main() -> None:
     train.add_argument("--replay-capacity", type=int, default=50_000)
     train.add_argument("--training-steps", type=int, default=1)
     train.add_argument("--evaluation-games", type=int, default=8)
+    train.add_argument("--promotion-score-rate", type=float, default=0.55)
     train.add_argument("--backend", default="tabular", choices=["tabular", "torch"])
     train.add_argument("--device", default="cpu")
     train.add_argument("--channels", type=int, default=64)
@@ -111,6 +112,7 @@ def main() -> None:
                 replay_capacity=args.replay_capacity,
                 training_steps=args.training_steps,
                 evaluation_games=args.evaluation_games,
+                promotion_score_rate=args.promotion_score_rate,
                 backend=args.backend,
                 device=args.device,
                 channels=args.channels,
