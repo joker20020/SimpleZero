@@ -60,6 +60,7 @@ class TrainingRunRequest(BaseModel):
     exploration_fraction: float = 0.25
     temperature_moves: int = 20
     batch_size: int = 8
+    replay_capacity: int = 50_000
     evaluation_games: int = 1
     promotion_score_rate: float = 0.55
     backend: str = "tabular"

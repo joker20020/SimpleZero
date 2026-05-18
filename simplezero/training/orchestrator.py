@@ -282,6 +282,13 @@ def run_training(
             )
         train_result = trainer.train(augmented_batch)
         train_seconds = max(time.perf_counter() - train_started, 1e-9)
+        samples_pruned, samples_retained = samples_writer.prune(replay_capacity)
+        if samples_pruned:
+            _log(
+                verbose,
+                f"[simplezero] iteration {iteration}: pruned replay samples "
+                f"removed={samples_pruned} retained={samples_retained}",
+            )
         _log(
             verbose,
             f"[simplezero] iteration {iteration}: training finished "
@@ -297,6 +304,8 @@ def run_training(
             "samples_total": len(replay),
             "samples_trained": train_result.samples,
             "samples_raw_trained": len(training_batch),
+            "samples_retained": samples_retained,
+            "samples_pruned": samples_pruned,
             "augment_symmetries": 1.0 if augment_symmetries else 0.0,
             "avg_game_length": sum(game_lengths) / len(game_lengths),
             "draw_rate": sum(1 for outcome in outcomes if outcome == 0.0) / len(outcomes),

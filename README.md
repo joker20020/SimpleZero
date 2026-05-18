@@ -51,6 +51,11 @@ Gomoku and Tic-tac-toe, each sampled position is expanded through the eight
 rotation/reflection symmetries before it reaches the trainer. Use
 `--no-augment-symmetries` when you need a raw-sample debugging run.
 
+The replay window is bounded by `replay_capacity`. In-memory training samples
+use this cap directly, and `samples/samples.jsonl` is compacted after every
+training iteration so old positions do not accumulate on disk or reappear after
+resume.
+
 Use `--device cuda` after confirming CUDA works:
 
 ```powershell

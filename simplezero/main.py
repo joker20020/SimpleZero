@@ -30,6 +30,7 @@ def main() -> None:
     train.add_argument("--board-size", type=int, default=9)
     train.add_argument("--simulations", type=int, default=64)
     train.add_argument("--batch-size", type=int, default=512)
+    train.add_argument("--replay-capacity", type=int, default=50_000)
     train.add_argument("--evaluation-games", type=int, default=8)
     train.add_argument("--backend", default="tabular", choices=["tabular", "torch"])
     train.add_argument("--device", default="cpu")
@@ -102,6 +103,7 @@ def main() -> None:
                 exploration_fraction=args.exploration_fraction,
                 temperature_moves=args.temperature_moves,
                 batch_size=args.batch_size,
+                replay_capacity=args.replay_capacity,
                 evaluation_games=args.evaluation_games,
                 backend=args.backend,
                 device=args.device,

@@ -20,6 +20,7 @@ class WebConsoleTest(unittest.TestCase):
         self.assertIn("value_hidden", html)
         self.assertIn("weight_decay", html)
         self.assertIn("augment_symmetries", html)
+        self.assertIn("replay_capacity", html)
         self.assertIn("matchSummary", html)
 
     def test_dashboard_contains_real_chinese_localization(self) -> None:
@@ -30,6 +31,7 @@ class WebConsoleTest(unittest.TestCase):
         self.assertIn("推理", html)
         self.assertIn("模型参数", html)
         self.assertIn("对称增强", html)
+        self.assertIn("回放容量", html)
 
 
 if __name__ == "__main__":

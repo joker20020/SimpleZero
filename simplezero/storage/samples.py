@@ -49,6 +49,25 @@ class SamplesWriter:
                 }
                 handle.write(json.dumps(payload, ensure_ascii=False) + "\n")
 
+    def prune(self, limit: int) -> tuple[int, int]:
+        """Keep only the most recent samples on disk.
+
+        Returns ``(removed, retained)``.
+        """
+
+        if limit < 0:
+            msg = "Sample retention limit must be non-negative."
+            raise ValueError(msg)
+        if not self.path.exists():
+            return 0, 0
+        lines = [line for line in self.path.read_text(encoding="utf-8").splitlines() if line]
+        if len(lines) <= limit:
+            return 0, len(lines)
+        kept = lines[-limit:] if limit else []
+        text = "\n".join(kept)
+        self.path.write_text(text + ("\n" if text else ""), encoding="utf-8")
+        return len(lines) - len(kept), len(kept)
+
 
 def read_samples(run_dir: str | Path, limit: int = 100) -> list[dict]:
     path = Path(run_dir) / "samples" / "samples.jsonl"

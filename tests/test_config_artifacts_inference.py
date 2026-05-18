@@ -5,11 +5,13 @@ import unittest
 from pathlib import Path
 
 from simplezero.config import load_experiment_config
+from simplezero.games.tictactoe import TicTacToeGame
 from simplezero.inference import infer_move
 from simplezero.storage.debug import read_search_snapshots
-from simplezero.storage.samples import read_samples
+from simplezero.storage.samples import SamplesWriter, read_samples
 from simplezero.training.arena import run_arena
-from simplezero.training.orchestrator import run_training_from_config
+from simplezero.training.orchestrator import run_training, run_training_from_config
+from simplezero.training.self_play import SelfPlaySample
 
 
 class ConfigArtifactsInferenceTest(unittest.TestCase):
@@ -40,10 +42,6 @@ class ConfigArtifactsInferenceTest(unittest.TestCase):
                 run_dir=run_dir,
                 verbose=False,
             )
-            # Re-run a tiny explicit debug pass because the bundled tictactoe config
-            # keeps debug snapshots off by default.
-            from simplezero.training.orchestrator import run_training
-
             run_training(
                 run_dir=run_dir,
                 game_name="tictactoe",
@@ -76,6 +74,46 @@ class ConfigArtifactsInferenceTest(unittest.TestCase):
                 simulations=2,
             )
             self.assertIn("result", arena)
+
+    def test_samples_writer_prunes_old_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            game = TicTacToeGame()
+            writer = SamplesWriter(directory)
+            samples = tuple(
+                SelfPlaySample(
+                    state=game.initial_state(),
+                    policy=(1.0 / game.action_size,) * game.action_size,
+                    value=0.0,
+                    player=1,
+                    move_index=index,
+                )
+                for index in range(5)
+            )
+            writer.write_many(game, iteration=1, game_index=0, samples=samples)
+
+            removed, retained = writer.prune(3)
+
+            self.assertEqual((removed, retained), (2, 3))
+            self.assertEqual([row["move_index"] for row in read_samples(directory, limit=10)], [2, 3, 4])
+
+    def test_training_prunes_disk_samples_to_replay_capacity(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            summary = run_training(
+                run_dir=directory,
+                game_name="tictactoe",
+                iterations=3,
+                games_per_iteration=1,
+                simulations=2,
+                batch_size=4,
+                evaluation_games=1,
+                replay_capacity=5,
+                seed=44,
+                verbose=False,
+            )
+
+            self.assertLessEqual(len(read_samples(directory, limit=100)), 5)
+            self.assertLessEqual(summary["metrics"]["samples_retained"], 5)
+            self.assertGreater(summary["metrics"]["samples_pruned"], 0)
 
 
 if __name__ == "__main__":
