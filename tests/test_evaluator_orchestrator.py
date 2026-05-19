@@ -25,6 +25,8 @@ class EvaluatorOrchestratorTest(unittest.TestCase):
 
         self.assertEqual(result.games, 2)
         self.assertEqual(result.candidate_wins + result.reference_wins + result.draws, 2)
+        self.assertEqual(len(result.matches), 2)
+        self.assertGreaterEqual(len(result.matches[0].actions), 1)
 
     def test_orchestrator_writes_checkpoints_and_metrics(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

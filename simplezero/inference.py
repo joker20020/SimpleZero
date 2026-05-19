@@ -23,7 +23,13 @@ def infer_move(
     game = create_game(game_name, board_size=board_size, history_length=history_length)
     state = game.initial_state()
     for action in actions:
+        if game.is_terminal(state):
+            break
+        if action not in game.legal_actions(state):
+            raise ValueError(f"Illegal action: {action}")
         state = game.next_state(state, action)
+    if game.is_terminal(state):
+        raise ValueError("Cannot infer a move from a terminal state.")
     policy_value, metadata = load_policy_value(
         game,
         run_dir,
@@ -73,10 +79,10 @@ def main() -> None:
                 run_dir=args.run_dir,
                 actions=actions,
                 checkpoint_id=args.checkpoint_id,
-            game_name=args.game_name,
-            board_size=args.board_size,
-            history_length=args.history_length,
-            simulations=args.simulations,
+                game_name=args.game_name,
+                board_size=args.board_size,
+                history_length=args.history_length,
+                simulations=args.simulations,
                 device=args.device,
             ),
             ensure_ascii=False,

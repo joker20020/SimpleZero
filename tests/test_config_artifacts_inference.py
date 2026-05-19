@@ -74,6 +74,8 @@ class ConfigArtifactsInferenceTest(unittest.TestCase):
                 simulations=2,
             )
             self.assertIn("result", arena)
+            self.assertIn("matches", arena)
+            self.assertGreaterEqual(len(arena["matches"][0]["actions"]), 1)
 
     def test_samples_writer_prunes_old_rows(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

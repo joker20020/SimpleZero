@@ -15,6 +15,7 @@ class WebConsoleTest(unittest.TestCase):
         self.assertIn("/api/reports/generate", html)
         self.assertIn("/api/inference/move", html)
         self.assertIn("/api/arena/match", html)
+        self.assertIn("/api/play/state", html)
         self.assertIn("zh-CN", html)
         self.assertIn("en-US", html)
         self.assertIn("value_hidden", html)
@@ -23,6 +24,8 @@ class WebConsoleTest(unittest.TestCase):
         self.assertIn("replay_capacity", html)
         self.assertIn("training_steps", html)
         self.assertIn("matchSummary", html)
+        self.assertIn("matchReplay", html)
+        self.assertIn("humanColor", html)
 
     def test_dashboard_contains_real_chinese_localization(self) -> None:
         html = dashboard_html()
@@ -34,6 +37,7 @@ class WebConsoleTest(unittest.TestCase):
         self.assertIn("对称增强", html)
         self.assertIn("回放容量", html)
         self.assertIn("训练步数", html)
+        self.assertIn("人机对战", html)
 
 
 if __name__ == "__main__":

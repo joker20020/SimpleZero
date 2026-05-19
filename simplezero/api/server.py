@@ -36,6 +36,13 @@ class InferenceMoveRequest(BaseModel):
     device: str = "cpu"
 
 
+class PlayStateRequest(BaseModel):
+    game_name: str = "gomoku"
+    board_size: int = 9
+    history_length: int = 8
+    actions: list[int] = Field(default_factory=list)
+
+
 class ArenaMatchRequest(BaseModel):
     run_dir: str
     candidate: str | None = None
@@ -182,7 +189,45 @@ def create_app(runs_root: str | Path = "runs") -> FastAPI:
 
     @app.post("/api/inference/move")
     def post_inference_move(request: InferenceMoveRequest) -> dict[str, Any]:
-        return infer_move(**_model_dump(request))
+        try:
+            return infer_move(**_model_dump(request))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/play/state")
+    def post_play_state(request: PlayStateRequest) -> dict[str, Any]:
+        payload = _model_dump(request)
+        game = create_game(
+            payload["game_name"],
+            board_size=payload["board_size"],
+            history_length=payload["history_length"],
+        )
+        state = game.initial_state()
+        applied_actions: list[int] = []
+        for action in payload["actions"]:
+            if game.is_terminal(state):
+                break
+            legal_actions = game.legal_actions(state)
+            if action not in legal_actions:
+                raise HTTPException(status_code=400, detail=f"Illegal action: {action}")
+            state = game.next_state(state, action)
+            applied_actions.append(action)
+
+        terminal = game.is_terminal(state)
+        outcome = game.outcome(state) if terminal else 0.0
+        current_player = game.current_player(state)
+        winner = _winner_from_state(game, state) if terminal else 0
+        return {
+            "game": game.name,
+            "board_size": game.board_shape[0],
+            "actions": applied_actions,
+            "legal_actions": [] if terminal else game.legal_actions(state),
+            "current_player": current_player,
+            "terminal": terminal,
+            "outcome": outcome,
+            "winner": winner,
+            "board": asdict(render_square_board(game.board_shape[0], applied_actions)),
+        }
 
     @app.post("/api/training/run")
     def post_training_run(request: TrainingRunRequest) -> dict[str, Any]:
@@ -277,6 +322,14 @@ def _model_dump(model: BaseModel) -> dict[str, Any]:
     if hasattr(model, "model_dump"):
         return model.model_dump()
     return model.dict()
+
+
+def _winner_from_state(game, state) -> int:
+    value = game.outcome(state)
+    if value == 0.0:
+        return 0
+    terminal_player = game.current_player(state)
+    return terminal_player if value > 0 else -terminal_player
 
 
 def main() -> None:

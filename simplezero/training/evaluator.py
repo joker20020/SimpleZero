@@ -18,6 +18,7 @@ class MatchResult:
     winner: int
     moves: int
     candidate_player: int
+    actions: tuple[int, ...] = ()
 
     @property
     def candidate_won(self) -> bool:
@@ -44,6 +45,7 @@ class EvaluationResult:
     candidate_black_wins: int = 0
     candidate_white_games: int = 0
     candidate_white_wins: int = 0
+    matches: tuple[MatchResult, ...] = ()
 
     def to_metrics(self) -> dict[str, float]:
         return {
@@ -75,10 +77,12 @@ def play_match(
     opening_actions: list[int] | None = None,
 ) -> MatchResult:
     state = game.initial_state()
+    actions: list[int] = []
     for action in opening_actions or []:
         if game.is_terminal(state):
             break
         state = game.next_state(state, action)
+        actions.append(action)
     move_limit = max_moves or game.action_size
     moves_played = 0
 
@@ -97,7 +101,9 @@ def play_match(
             ),
             rng=rng,
         )
-        state = game.next_state(state, search.run(state).action)
+        action = search.run(state).action
+        state = game.next_state(state, action)
+        actions.append(action)
         moves_played += 1
 
     winner = _winner_from_terminal_value(game, state)
@@ -105,6 +111,7 @@ def play_match(
         winner=winner,
         moves=moves_played,
         candidate_player=candidate_player,
+        actions=tuple(actions),
     )
 
 
@@ -152,6 +159,7 @@ def evaluate_models(
         candidate_black_wins=sum(1 for result in black_results if result.candidate_won),
         candidate_white_games=len(white_results),
         candidate_white_wins=sum(1 for result in white_results if result.candidate_won),
+        matches=tuple(results),
     )
 
 

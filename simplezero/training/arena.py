@@ -51,6 +51,20 @@ def run_arena(
     return {
         "candidate": asdict(candidate_meta),
         "reference": asdict(reference_meta),
+        "game": game.name,
+        "board_size": game.board_shape[0],
+        "matches": [
+            {
+                "game_index": index,
+                "winner": match.winner,
+                "moves": match.moves,
+                "candidate_player": match.candidate_player,
+                "candidate_won": match.candidate_won,
+                "draw": match.draw,
+                "actions": list(match.actions),
+            }
+            for index, match in enumerate(result.matches)
+        ],
         "result": asdict(result),
     }
 

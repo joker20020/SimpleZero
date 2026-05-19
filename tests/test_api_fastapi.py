@@ -26,6 +26,7 @@ class FastAPIServerTest(unittest.TestCase):
         self.assertIn("/api/reports/generate", paths)
         self.assertIn("/api/inference/move", paths)
         self.assertIn("/api/arena/match", paths)
+        self.assertIn("/api/play/state", paths)
 
     def test_run_endpoints_when_fastapi_is_available(self) -> None:
         try:
@@ -61,6 +62,14 @@ class FastAPIServerTest(unittest.TestCase):
             game_response = client.get("/api/games/tictactoe")
             self.assertEqual(game_response.status_code, 200)
             self.assertEqual(game_response.json()["action_size"], 9)
+
+            play_response = client.post(
+                "/api/play/state",
+                json={"game_name": "tictactoe", "board_size": 3, "actions": [0, 4]},
+            )
+            self.assertEqual(play_response.status_code, 200)
+            self.assertEqual(play_response.json()["current_player"], 1)
+            self.assertEqual(len(play_response.json()["legal_actions"]), 7)
 
 
 if __name__ == "__main__":
