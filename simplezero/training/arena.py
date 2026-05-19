@@ -5,10 +5,19 @@ from __future__ import annotations
 import argparse
 import json
 from dataclasses import asdict
+from datetime import datetime, timezone
 
 from simplezero.games.registry import create_game
+from simplezero.models import CenterMoveAI, GreedyHeuristicAI, RandomMoveAI
 from simplezero.models.loading import load_policy_value
+from simplezero.storage.checkpoints import CheckpointMetadata
 from simplezero.training.evaluator import evaluate_models
+
+ARENA_ALGORITHMS = {
+    "random": RandomMoveAI,
+    "center": CenterMoveAI,
+    "heuristic": GreedyHeuristicAI,
+}
 
 
 def run_arena(
@@ -25,18 +34,18 @@ def run_arena(
     opening_actions: list[int] | None = None,
 ) -> dict:
     game = create_game(game_name, board_size=board_size, history_length=history_length)
-    candidate_policy, candidate_meta = load_policy_value(
+    candidate_policy, candidate_meta = _load_arena_player(
         game,
         run_dir,
-        checkpoint_id=candidate,
-        role=None if candidate else "best",
+        candidate,
+        default_role="best",
         device=device,
     )
-    reference_policy, reference_meta = load_policy_value(
+    reference_policy, reference_meta = _load_arena_player(
         game,
         run_dir,
-        checkpoint_id=reference,
-        role=None if reference else "best",
+        reference,
+        default_role="best",
         device=device,
     )
     result = evaluate_models(
@@ -67,6 +76,58 @@ def run_arena(
         ],
         "result": asdict(result),
     }
+
+
+def available_arena_algorithms() -> list[dict[str, str]]:
+    return [
+        {"id": f"algorithm:{name}", "name": name, "model_type": "algorithm"}
+        for name in sorted(ARENA_ALGORITHMS)
+    ]
+
+
+def _load_arena_player(
+    game,
+    run_dir: str,
+    spec: str | None,
+    default_role: str = "best",
+    device: str = "cpu",
+):
+    if spec and _is_algorithm_spec(spec):
+        algorithm = _algorithm_name(spec)
+        factory = ARENA_ALGORITHMS.get(algorithm)
+        if factory is None:
+            msg = f"Unknown arena algorithm: {algorithm}"
+            raise ValueError(msg)
+        player = factory()
+        return player, _algorithm_metadata(game.name, algorithm)
+    return load_policy_value(
+        game,
+        run_dir,
+        checkpoint_id=spec,
+        role=None if spec else default_role,
+        device=device,
+    )
+
+
+def _is_algorithm_spec(spec: str) -> bool:
+    return spec.startswith(("algorithm:", "algo:", "baseline:"))
+
+
+def _algorithm_name(spec: str) -> str:
+    return spec.split(":", 1)[1].strip().lower()
+
+
+def _algorithm_metadata(game_name: str, algorithm: str) -> CheckpointMetadata:
+    return CheckpointMetadata(
+        checkpoint_id=f"algorithm:{algorithm}",
+        game=game_name,
+        iteration=0,
+        role="algorithm",
+        created_at=datetime.now(timezone.utc).isoformat(),
+        model_path="",
+        metrics={"algorithm": algorithm},
+        model_type="algorithm",
+    )
 
 
 def main() -> None:

@@ -91,17 +91,7 @@ def play_match(
             break
         player = game.current_player(state)
         policy_value = candidate_policy_value if player == candidate_player else reference_policy_value
-        search = MCTSSearch(
-            game,
-            policy_value,
-            config=SearchConfig(
-                simulations=simulations,
-                temperature=0.0,
-                add_root_noise=False,
-            ),
-            rng=rng,
-        )
-        action = search.run(state).action
+        action = _select_action(game, state, policy_value, simulations, rng)
         state = game.next_state(state, action)
         actions.append(action)
         moves_played += 1
@@ -113,6 +103,28 @@ def play_match(
         candidate_player=candidate_player,
         actions=tuple(actions),
     )
+
+
+def _select_action(
+    game: Game[StateT],
+    state: StateT,
+    policy_value_or_actor,
+    simulations: int,
+    rng: random.Random,
+) -> int:
+    if hasattr(policy_value_or_actor, "select_action"):
+        return int(policy_value_or_actor.select_action(game, state, rng))
+    search = MCTSSearch(
+        game,
+        policy_value_or_actor,
+        config=SearchConfig(
+            simulations=simulations,
+            temperature=0.0,
+            add_root_noise=False,
+        ),
+        rng=rng,
+    )
+    return search.run(state).action
 
 
 def evaluate_models(

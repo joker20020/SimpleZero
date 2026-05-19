@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from simplezero.games.gomoku import GomokuGame
-from simplezero.models import CenterBiasPolicyValue, UniformPolicyValue
+from simplezero.models import CenterBiasPolicyValue, GreedyHeuristicAI, UniformPolicyValue
 from simplezero.training.evaluator import evaluate_models
 from simplezero.training.orchestrator import run_training
 
@@ -25,6 +25,21 @@ class EvaluatorOrchestratorTest(unittest.TestCase):
 
         self.assertEqual(result.games, 2)
         self.assertEqual(result.candidate_wins + result.reference_wins + result.draws, 2)
+        self.assertEqual(len(result.matches), 2)
+        self.assertGreaterEqual(len(result.matches[0].actions), 1)
+
+    def test_evaluator_can_play_against_conventional_ai(self) -> None:
+        game = GomokuGame(board_size=5)
+        result = evaluate_models(
+            game,
+            candidate_policy_value=CenterBiasPolicyValue(game),
+            reference_policy_value=GreedyHeuristicAI(),
+            games=2,
+            simulations=2,
+            seed=4,
+        )
+
+        self.assertEqual(result.games, 2)
         self.assertEqual(len(result.matches), 2)
         self.assertGreaterEqual(len(result.matches[0].actions), 1)
 

@@ -19,7 +19,7 @@ from simplezero.inference import infer_move
 from simplezero.storage.debug import read_search_snapshots
 from simplezero.storage.games import read_games
 from simplezero.storage.samples import read_samples
-from simplezero.training.arena import run_arena
+from simplezero.training.arena import available_arena_algorithms, run_arena
 from simplezero.training.orchestrator import run_training
 from simplezero.ui.dashboard import dashboard_html
 from simplezero.ui.report import generate_report
@@ -185,7 +185,14 @@ def create_app(runs_root: str | Path = "runs") -> FastAPI:
 
     @app.post("/api/arena/match")
     def post_arena_match(request: ArenaMatchRequest) -> dict[str, Any]:
-        return run_arena(**_model_dump(request))
+        try:
+            return run_arena(**_model_dump(request))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/arena/algorithms")
+    def get_arena_algorithms() -> list[dict[str, str]]:
+        return available_arena_algorithms()
 
     @app.post("/api/inference/move")
     def post_inference_move(request: InferenceMoveRequest) -> dict[str, Any]:

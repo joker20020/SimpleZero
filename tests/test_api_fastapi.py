@@ -26,6 +26,7 @@ class FastAPIServerTest(unittest.TestCase):
         self.assertIn("/api/reports/generate", paths)
         self.assertIn("/api/inference/move", paths)
         self.assertIn("/api/arena/match", paths)
+        self.assertIn("/api/arena/algorithms", paths)
         self.assertIn("/api/play/state", paths)
 
     def test_run_endpoints_when_fastapi_is_available(self) -> None:
@@ -62,6 +63,10 @@ class FastAPIServerTest(unittest.TestCase):
             game_response = client.get("/api/games/tictactoe")
             self.assertEqual(game_response.status_code, 200)
             self.assertEqual(game_response.json()["action_size"], 9)
+
+            algorithms_response = client.get("/api/arena/algorithms")
+            self.assertEqual(algorithms_response.status_code, 200)
+            self.assertIn("algorithm:heuristic", {item["id"] for item in algorithms_response.json()})
 
             play_response = client.post(
                 "/api/play/state",
