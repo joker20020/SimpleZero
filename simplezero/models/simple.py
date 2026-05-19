@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from typing import Generic, TypeVar
 
 from simplezero.games.base import Game
@@ -60,7 +60,9 @@ class RandomMoveAI(Generic[StateT]):
         game: Game[StateT],
         state: StateT,
         rng: random.Random,
+        simulations: int | None = None,
     ) -> int:
+        _ = simulations
         legal_actions = game.legal_actions(state)
         if not legal_actions:
             msg = "Cannot select an action from a terminal state."
@@ -78,7 +80,9 @@ class CenterMoveAI(Generic[StateT]):
         game: Game[StateT],
         state: StateT,
         rng: random.Random,
+        simulations: int | None = None,
     ) -> int:
+        _ = simulations
         legal_actions = game.legal_actions(state)
         if not legal_actions:
             msg = "Cannot select an action from a terminal state."
@@ -108,7 +112,9 @@ class GreedyHeuristicAI(Generic[StateT]):
         game: Game[StateT],
         state: StateT,
         rng: random.Random,
+        simulations: int | None = None,
     ) -> int:
+        _ = simulations
         legal_actions = game.legal_actions(state)
         if not legal_actions:
             msg = "Cannot select an action from a terminal state."
@@ -127,6 +133,123 @@ class GreedyHeuristicAI(Generic[StateT]):
             for action in legal_actions
         ]
         return max(scored)[2]
+
+
+class GreedyMoveAI(Generic[StateT]):
+    """Greedy one-ply baseline using immediate tactical and shape scores."""
+
+    name = "greedy"
+
+    def select_action(
+        self,
+        game: Game[StateT],
+        state: StateT,
+        rng: random.Random,
+        simulations: int | None = None,
+    ) -> int:
+        _ = simulations
+        legal_actions = game.legal_actions(state)
+        if not legal_actions:
+            msg = "Cannot select an action from a terminal state."
+            raise ValueError(msg)
+
+        player = game.current_player(state)
+        scored = []
+        for action in legal_actions:
+            if _move_wins(game, state, action, player):
+                return action
+            blocks_win = _move_wins_for_player(game, state, action, -player)
+            next_state = game.next_state(state, action)
+            next_score = _position_score(game, next_state, player)
+            scored.append((float(blocks_win) * 1_000.0 + next_score, rng.random(), action))
+        return max(scored)[2]
+
+
+class ConventionalMCTSAI(Generic[StateT]):
+    """UCT Monte Carlo tree search with random rollouts and no neural prior/value."""
+
+    name = "mcts"
+
+    def __init__(self, exploration: float = math.sqrt(2.0)) -> None:
+        self.exploration = exploration
+
+    def select_action(
+        self,
+        game: Game[StateT],
+        state: StateT,
+        rng: random.Random,
+        simulations: int | None = None,
+    ) -> int:
+        legal_actions = game.legal_actions(state)
+        if not legal_actions:
+            msg = "Cannot select an action from a terminal state."
+            raise ValueError(msg)
+        rollout_count = max(1, int(simulations or 64))
+        root_player = game.current_player(state)
+        root = _RolloutNode(state=state, untried_actions=list(legal_actions))
+
+        for _ in range(rollout_count):
+            node = root
+            sim_state = state
+
+            while (
+                not game.is_terminal(sim_state)
+                and not node.untried_actions
+                and node.children
+            ):
+                node = self._select_child(node, rng)
+                sim_state = node.state
+
+            if node.untried_actions and not game.is_terminal(sim_state):
+                action = rng.choice(node.untried_actions)
+                node.untried_actions.remove(action)
+                sim_state = game.next_state(sim_state, action)
+                child = _RolloutNode(
+                    state=sim_state,
+                    parent=node,
+                    action=action,
+                    untried_actions=game.legal_actions(sim_state),
+                )
+                node.children[action] = child
+                node = child
+
+            value = _rollout_value(game, sim_state, root_player, rng)
+            while node is not None:
+                node.visits += 1
+                node.value_sum += value
+                node = node.parent
+
+        return max(
+            root.children.values(),
+            key=lambda child: (child.visits, child.value_sum / max(1, child.visits), rng.random()),
+        ).action
+
+    def _select_child(
+        self,
+        node: "_RolloutNode[StateT]",
+        rng: random.Random,
+    ) -> "_RolloutNode[StateT]":
+        log_parent = math.log(max(1, node.visits))
+
+        def score(child: _RolloutNode[StateT]) -> float:
+            if child.visits == 0:
+                return float("inf")
+            exploitation = child.value_sum / child.visits
+            exploration = self.exploration * math.sqrt(log_parent / child.visits)
+            return exploitation + exploration + rng.random() * 1e-9
+
+        return max(node.children.values(), key=score)
+
+
+@dataclass(slots=True)
+class _RolloutNode(Generic[StateT]):
+    state: StateT
+    parent: "_RolloutNode[StateT] | None" = None
+    action: int = -1
+    untried_actions: list[int] = field(default_factory=list)
+    children: dict[int, "_RolloutNode[StateT]"] = field(default_factory=dict)
+    visits: int = 0
+    value_sum: float = 0.0
 
 
 def _move_wins(game: Game[StateT], state: StateT, action: int, player: int) -> bool:
@@ -174,6 +297,53 @@ def _line_potential_score(
             score += 3.0
 
     return score
+
+
+def _position_score(game: Game[StateT], state: StateT, player: int) -> float:
+    board = getattr(state, "board", ())
+    if not board:
+        return 0.0
+    score = 0.0
+    for action, cell in enumerate(board):
+        if cell == player:
+            score += _line_potential_score(game, state, action, player)
+        elif cell == -player:
+            score -= 0.85 * _line_potential_score(game, state, action, -player)
+    return score
+
+
+def _rollout_value(
+    game: Game[StateT],
+    state: StateT,
+    root_player: int,
+    rng: random.Random,
+) -> float:
+    rollout_state = state
+    limit = max(1, game.action_size)
+    for _ in range(limit):
+        if game.is_terminal(rollout_state):
+            break
+        legal_actions = game.legal_actions(rollout_state)
+        if not legal_actions:
+            break
+        rollout_state = game.next_state(rollout_state, rng.choice(legal_actions))
+
+    winner = _winner_from_state(game, rollout_state)
+    if winner == root_player:
+        return 1.0
+    if winner == -root_player:
+        return -1.0
+    return 0.0
+
+
+def _winner_from_state(game: Game[StateT], state: StateT) -> int:
+    if not game.is_terminal(state):
+        return 0
+    value = game.outcome(state)
+    if value == 0.0:
+        return 0
+    terminal_player = game.current_player(state)
+    return terminal_player if value > 0 else -terminal_player
 
 
 def _line_span(

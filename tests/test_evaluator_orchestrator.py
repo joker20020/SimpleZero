@@ -6,7 +6,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 from simplezero.games.gomoku import GomokuGame
-from simplezero.models import CenterBiasPolicyValue, GreedyHeuristicAI, UniformPolicyValue
+from simplezero.models import (
+    CenterBiasPolicyValue,
+    ConventionalMCTSAI,
+    GreedyHeuristicAI,
+    GreedyMoveAI,
+    UniformPolicyValue,
+)
 from simplezero.training.evaluator import evaluate_models
 from simplezero.training.orchestrator import run_training
 
@@ -42,6 +48,22 @@ class EvaluatorOrchestratorTest(unittest.TestCase):
         self.assertEqual(result.games, 2)
         self.assertEqual(len(result.matches), 2)
         self.assertGreaterEqual(len(result.matches[0].actions), 1)
+
+    def test_evaluator_can_play_against_greedy_and_mcts_ai(self) -> None:
+        game = GomokuGame(board_size=5)
+        for opponent in (GreedyMoveAI(), ConventionalMCTSAI()):
+            result = evaluate_models(
+                game,
+                candidate_policy_value=CenterBiasPolicyValue(game),
+                reference_policy_value=opponent,
+                games=1,
+                simulations=3,
+                seed=14,
+            )
+
+            self.assertEqual(result.games, 1)
+            self.assertEqual(len(result.matches), 1)
+            self.assertGreaterEqual(len(result.matches[0].actions), 1)
 
     def test_orchestrator_writes_checkpoints_and_metrics(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

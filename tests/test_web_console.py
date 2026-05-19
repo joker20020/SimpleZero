@@ -16,6 +16,8 @@ class WebConsoleTest(unittest.TestCase):
         self.assertIn("/api/inference/move", html)
         self.assertIn("/api/arena/match", html)
         self.assertIn("algorithm:heuristic", html)
+        self.assertIn("algorithm:greedy", html)
+        self.assertIn("algorithm:mcts", html)
         self.assertIn("algorithm:center", html)
         self.assertIn("algorithm:random", html)
         self.assertIn("/api/play/state", html)

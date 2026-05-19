@@ -113,7 +113,7 @@ def _select_action(
     rng: random.Random,
 ) -> int:
     if hasattr(policy_value_or_actor, "select_action"):
-        return int(policy_value_or_actor.select_action(game, state, rng))
+        return int(policy_value_or_actor.select_action(game, state, rng, simulations=simulations))
     search = MCTSSearch(
         game,
         policy_value_or_actor,

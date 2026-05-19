@@ -72,12 +72,13 @@ class ConfigArtifactsInferenceTest(unittest.TestCase):
                 game_name="tictactoe",
                 games=1,
                 simulations=2,
-                reference="algorithm:heuristic",
+                reference="algorithm:mcts",
             )
             self.assertIn("result", arena)
             self.assertIn("matches", arena)
             self.assertGreaterEqual(len(arena["matches"][0]["actions"]), 1)
             self.assertEqual(arena["reference"]["model_type"], "algorithm")
+            self.assertEqual(arena["reference"]["checkpoint_id"], "algorithm:mcts")
 
     def test_samples_writer_prunes_old_rows(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

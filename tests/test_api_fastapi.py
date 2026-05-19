@@ -66,7 +66,9 @@ class FastAPIServerTest(unittest.TestCase):
 
             algorithms_response = client.get("/api/arena/algorithms")
             self.assertEqual(algorithms_response.status_code, 200)
-            self.assertIn("algorithm:heuristic", {item["id"] for item in algorithms_response.json()})
+            algorithm_ids = {item["id"] for item in algorithms_response.json()}
+            self.assertIn("algorithm:greedy", algorithm_ids)
+            self.assertIn("algorithm:mcts", algorithm_ids)
 
             play_response = client.post(
                 "/api/play/state",

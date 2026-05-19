@@ -8,7 +8,13 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 
 from simplezero.games.registry import create_game
-from simplezero.models import CenterMoveAI, GreedyHeuristicAI, RandomMoveAI
+from simplezero.models import (
+    CenterMoveAI,
+    ConventionalMCTSAI,
+    GreedyHeuristicAI,
+    GreedyMoveAI,
+    RandomMoveAI,
+)
 from simplezero.models.loading import load_policy_value
 from simplezero.storage.checkpoints import CheckpointMetadata
 from simplezero.training.evaluator import evaluate_models
@@ -16,7 +22,9 @@ from simplezero.training.evaluator import evaluate_models
 ARENA_ALGORITHMS = {
     "random": RandomMoveAI,
     "center": CenterMoveAI,
+    "greedy": GreedyMoveAI,
     "heuristic": GreedyHeuristicAI,
+    "mcts": ConventionalMCTSAI,
 }
 
 
